@@ -106,7 +106,7 @@ def scan(cfg: Settings, *, api_fetch=fetch_one,
                 found = future.result()
                 successes += 1
                 for deal in found:
-                    if deal.price >= cfg.max_price:
+                    if deal.price > cfg.max_price:
                         continue
                     old = offers.get(deal.flight_key)
                     if old is None or deal.price < old.price:
