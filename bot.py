@@ -111,8 +111,8 @@ class Settings:
 
 def rules_for(settings: Settings) -> list[Rule]:
     return [
-        Rule('туда', 'MOW', 'SSH', date(2026, 12, 29), date(2027, 1, 1)),
-        Rule('обратно', 'SSH', 'MOW', date(2026, 12, 29), date(2027, 1, 1)),
+        Rule('туда', 'MOW', 'SSH', date(2026, 12, 30), date(2027, 1, 1)),
+        Rule('обратно', 'SSH', 'MOW', date(2027, 1, 4), date(2027, 1, 5)),
     ]
 
 def months_in_period(first: date, last: date) -> list[str]:
