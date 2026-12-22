@@ -1,0 +1,111 @@
+name: Диагностика Telegram
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  telegram-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить токен, чат и отправку сообщения
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import urllib.error
+          import urllib.request
+
+          token = os.environ.get('TG_TOKEN', '').strip()
+          chat = os.environ.get('TG_CHAT', '').strip()
+          if not re.fullmatch(r'[0-9]+:[A-Za-z0-9_-]+', token):
+              sys.exit('ОШИБКА: TELEGRAM_BOT_TOKEN отсутствует или неверного формата.')
+          if not re.fullmatch(r'-?[0-9]+', chat):
+              sys.exit('ОШИБКА: TELEGRAM_CHAT_ID отсутствует или не является целым числом.')
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          reasons = [
+              (('bot was blocked', 'bot blocked by user', 'bot is blocked'), 'бот заблокирован пользователем'),
+              (("can't initiate conversation", 'cannot initiate conversation'), 'бот не может начать диалог с пользователем'),
+              (("can't send messages to bots", 'cannot send messages to bots'), 'указан ID бота вместо пользователя'),
+              (('user is deactivated',), 'аккаунт получателя деактивирован'),
+              (('bot is not a member', 'bot was kicked', 'not enough rights', 'have no rights', 'not allowed to send'), 'у бота нет прав в чате'),
+              (('chat not found', 'peer_id_invalid', 'chat_id is empty'), 'чат не найден или недоступен'),
+              (('unauthorized', 'invalid token', 'token is invalid'), 'токен не принят'),
+              (('too many requests',), 'превышен лимит запросов'),
+          ]
+
+          def api(method, payload=None):
+              req = urllib.request.Request(
+                  'https://api.telegram.org/bot' + token + '/' + method,
+                  data=json.dumps(payload or {}).encode('utf-8'),
+                  headers={'Content-Type': 'application/json'},
+                  method='POST',
+              )
+              try:
+                  with opener.open(req, timeout=15) as response:
+                      status = response.status
+                      raw = response.read(65536)
+              except urllib.error.HTTPError as error:
+                  status = error.code
+                  raw = error.read(65536)
+              except Exception as error:
+                  print(f'{method}: соединение не удалось ({type(error).__name__}); адрес и токен скрыты.')
+                  return None
+              try:
+                  body = json.loads(raw)
+              except (ValueError, UnicodeError):
+                  print(f'{method}: HTTP {status}; ответ не JSON. Возможен сетевой фильтр, прокси или сбой API.')
+                  return None
+              if not isinstance(body, dict) or type(body.get('ok')) is not bool:
+                  print(f'{method}: HTTP {status}; ответ не соответствует формату Telegram Bot API.')
+                  return None
+              if body['ok'] and 200 <= status < 300:
+                  print(f'{method}: HTTP {status}; OK')
+                  return body.get('result')
+              description = str(body.get('description', '')).lower()
+              detail = next((label for needles, label in reasons if any(n in description for n in needles)), None)
+              if detail is None:
+                  if description.strip() in ('forbidden', 'forbidden:'):
+                      detail = 'Telegram вернул общий отказ Forbidden без уточнения'
+                  else:
+                      detail = 'неизвестное описание API (скрыто для защиты данных)'
+              print(f'{method}: HTTP {status}; JSON API; {detail}.')
+              return None
+
+          me = api('getMe')
+          if not isinstance(me, dict):
+              sys.exit('Проверка токена или связи с Telegram не пройдена. Отправка не выполнялась.')
+          print('Токен принят Telegram.')
+          if str(me.get('id')) == chat:
+              sys.exit('ОШИБКА: в TELEGRAM_CHAT_ID указан ID самого бота, а нужен ID вашего чата.')
+          if str(me.get('first_name', '')).strip().casefold() == 'sharm tickets'.casefold():
+              print('Имя бота совпадает с Sharm tickets.')
+          else:
+              print('ВНИМАНИЕ: имя бота отличается от Sharm tickets. Проверьте токен в BotFather.')
+              sys.exit(1)
+
+          info = api('getChat', {'chat_id': int(chat)})
+          if isinstance(info, dict):
+              if info.get('type') != 'private':
+                  sys.exit('ОШИБКА: указан не личный чат. Для личных уведомлений проверьте TELEGRAM_CHAT_ID.')
+              print('Указанный личный чат доступен для getChat.')
+          else:
+              print('getChat не подтвердил доступ к чату; проверяем отправку отдельно.')
+          message = api('sendMessage', {'chat_id': int(chat), 'text': 'Тест связи: Sharm tickets. Telegram работает!'})
+          if not isinstance(message, dict):
+              sys.exit('Тестовое сообщение не отправлено.')
+          print('УСПЕХ: тестовое сообщение отправлено. Проверьте Telegram.')
+          PY
