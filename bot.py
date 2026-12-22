@@ -5,7 +5,6 @@
 Не объявляйте ни один билет «с багажом» до проверки тарифа при покупке.
 """
 from __future__ import annotations
-
 import hashlib
 import html
 import logging
@@ -22,7 +21,6 @@ from zoneinfo import ZoneInfo
 
 import requests
 from dotenv import load_dotenv
-
 load_dotenv(Path(__file__).resolve().parent / '.env')
 LOG = logging.getLogger('egypt_flight_watch')
 API = 'https://api.travelpayouts.com/aviasales/v3/prices_for_dates'
@@ -37,7 +35,6 @@ AIRPORT_NAMES = {
 }
 MONTHS_RU = ['', 'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
              'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-
 
 @dataclass(frozen=True)
 class Rule:
@@ -61,7 +58,6 @@ class Deal:
     airline: str
     flight_number: str
     link: str
-
     @property
     def flight_key(self) -> str:
         # Стоимость не включаем: повторяем сообщение только при снижении цены.
@@ -71,7 +67,6 @@ class Deal:
             self.flight_number
         )))).encode('utf-8')
         return hashlib.sha256(raw).hexdigest()
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -83,7 +78,6 @@ class Settings:
     max_alerts_per_check: int
     egypt_origins: tuple[str, ...]
     state_db: Path
-
     @classmethod
     def from_env(cls) -> Settings:
         tg = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
@@ -115,13 +109,11 @@ class Settings:
             db = Path(__file__).resolve().parent / db
         return cls(tg, tp, owner, minutes * 60, cap, max_alerts, origins, db)
 
-
 def rules_for(settings: Settings) -> list[Rule]:
     return [
         Rule('туда', 'MOW', 'SSH', date(2026, 12, 29), date(2027, 1, 1)),
         Rule('обратно', 'SSH', 'MOW', date(2026, 12, 29), date(2027, 1, 1)),
     ]
-
 
 def months_in_period(first: date, last: date) -> list[str]:
     out = []
@@ -130,7 +122,6 @@ def months_in_period(first: date, last: date) -> list[str]:
         out.append(f'{year:04d}-{month:02d}')
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return out
-
 
 def parse_departure(raw: object, origin: str) -> datetime | None:
     if not isinstance(raw, str) or not raw:
@@ -144,7 +135,6 @@ def parse_departure(raw: object, origin: str) -> datetime | None:
     except (ValueError, OverflowError):
         return None
 
-
 def normalize_link(link: object, origin: str, destination: str, depart: date) -> str:
     # Кнопка всегда ведёт на Aviasales; внешние адреса из API не используем.
     search_fallback = f'https://www.aviasales.ru/search/{origin}{depart:%d%m}{destination}1'
@@ -156,7 +146,6 @@ def normalize_link(link: object, origin: str, destination: str, depart: date) ->
         return search_fallback
     return url
 
-
 def extract_records(payload: dict) -> list[dict]:
     data = payload.get('data', [])
     if isinstance(data, list):
@@ -164,7 +153,6 @@ def extract_records(payload: dict) -> list[dict]:
     if isinstance(data, dict):
         return [r for r in data.values() if isinstance(r, dict)]
     return []
-
 
 def parse_deals(payload: dict, rule: Rule, max_price: int, today: date) -> list[Deal]:
     result = []
@@ -211,7 +199,6 @@ def parse_deals(payload: dict, rule: Rule, max_price: int, today: date) -> list[
                            str(row.get('flight_number') or ''), link))
     return result
 
-
 class Travelpayouts:
     def __init__(self, token: str, session: requests.Session | None = None):
         self.session = session or requests.Session()
@@ -220,7 +207,6 @@ class Travelpayouts:
             'Accept-Encoding': 'gzip, deflate',
             'User-Agent': 'PrivateFlightWatch/1.0 (Travelpayouts Data API)',
         })
-
     def fetch(self, rule: Rule, month: str, direct: bool) -> dict:
         params = {
             'origin': rule.origin, 'destination': rule.destination,
@@ -237,7 +223,6 @@ class Travelpayouts:
             raise ValueError('Travelpayouts: JSON-ответ не является объектом')
         return payload
 
-
 class State:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -248,7 +233,6 @@ class State:
             id TEXT PRIMARY KEY, best_price INTEGER NOT NULL,
             alerted_at TEXT NOT NULL)''')
         self.db.commit()
-
     def get(self, key: str, default: str = '') -> str:
         row = self.db.execute('SELECT value FROM kv WHERE key=?', (key,)).fetchone()
         return row[0] if row else default
@@ -256,12 +240,10 @@ class State:
     def put(self, key: str, value: str) -> None:
         self.db.execute('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', (key, value))
         self.db.commit()
-
     def need_alert(self, deal: Deal) -> bool:
         row = self.db.execute('SELECT best_price FROM offers WHERE id=?',
                               (deal.flight_key,)).fetchone()
         return row is None or deal.price < row[0]
-
     def mark_alerted(self, deal: Deal) -> None:
         self.db.execute('''INSERT INTO offers (id,best_price,alerted_at) VALUES (?,?,?)
                            ON CONFLICT(id) DO UPDATE SET
@@ -270,10 +252,8 @@ class State:
                         (deal.flight_key, deal.price, datetime.now().isoformat()))
         self.db.commit()
 
-
 def escape(value: object) -> str:
     return html.escape(str(value), quote=True)
-
 
 def deal_message(deal: Deal) -> str:
     route = ('Москва → Шарм-эль-Шейх' if deal.rule.name == 'туда' else
@@ -294,20 +274,20 @@ def deal_message(deal: Deal) -> str:
             f'⚠️ Цена из кеша Travelpayouts: наличие и цена могут измениться. '
             f'Стоимость багажа может увеличить итог свыше 10 000 ₽.')
 
-
 class Telegram:
     def __init__(self, token: str, session: requests.Session | None = None):
         self.session = session or requests.Session()
         self.endpoint = f'https://api.telegram.org/bot{token}/'
 
     def call(self, method: str, payload: dict, timeout: int = 35) -> dict:
-        # Не логируем URL запроса: в нём содержится Telegram-токен.
+        # Не логируем URL, токен или полный ответ Telegram.
         try:
             r = self.session.post(self.endpoint + method, json=payload, timeout=timeout)
             r.raise_for_status()
             body = r.json()
         except requests.RequestException as exc:
-                        response = exc.response
+            response = exc.response
+            status = response.status_code if response is not None else 'нет ответа'
             reason = response.text.lower() if response is not None else ''
             detail = next((s for s in (
                 'bot was blocked by the user',
@@ -316,10 +296,13 @@ class Telegram:
                 'user is deactivated',
                 'bot is not a member',
                 'bot was kicked',
+                'chat not found',
+                'not enough rights',
+                'unauthorized',
             ) if s in reason), 'причина не распознана')
-            raise RuntimeError(f'Ошибка Telegram: {detail}') from None
+            raise RuntimeError(f'Ошибка Telegram: HTTP {status}; {detail}') from None
         if not body.get('ok'):
-            raise RuntimeError(f'Telegram {method}: {str(body.get("description", "error"))[:160]}')
+            raise RuntimeError('Telegram: запрос отклонён') from None
         return body
 
     def send(self, chat_id: int, message: str) -> None:
@@ -332,7 +315,6 @@ class Telegram:
         payload = {'offset': offset, 'timeout': timeout, 'allowed_updates': ['message']}
         return self.call('getUpdates', payload, timeout=timeout + 10).get('result', [])
 
-
 class Watcher:
     def __init__(self, cfg: Settings, api: Travelpayouts, telegram: Telegram, state: State):
         self.cfg, self.api, self.telegram, self.state = cfg, api, telegram, state
@@ -340,7 +322,6 @@ class Watcher:
 
     def enabled(self) -> bool:
         return self.state.get('enabled') == '1' and bool(self.state.get('chat_id'))
-
     def owner(self, msg: dict) -> bool:
         uid = (msg.get('from') or {}).get('id')
         cid = (msg.get('chat') or {}).get('id')
@@ -353,7 +334,6 @@ class Watcher:
             return False
         existing = self.state.get('user_id')
         return not existing or existing == str(uid)
-
     def handle(self, msg: dict) -> bool:
         txt = str(msg.get('text') or '').strip()
         cmd = txt.split()[0].split('@')[0].lower() if txt else ''
@@ -420,7 +400,6 @@ class Watcher:
         if cmd.startswith('/'):
             self.telegram.send(cid, 'Неизвестная команда. Доступно: /help')
         return False
-
     def check(self, manual: bool = False, today: date | None = None) -> int:
         if not self.enabled():
             return 0
@@ -478,7 +457,6 @@ class Watcher:
         LOG.info('Проверка: запросов %s, ошибок %s, предложений %s, уведомлений %s',
                  completed, errors, len(collected), sent)
         return sent
-
     def run(self) -> None:
         offset = int(self.state.get('tg_offset', '0'))
         next_check = time.monotonic() if self.enabled() else float('inf')
@@ -502,7 +480,6 @@ class Watcher:
                             type(exc).__name__)
                 time.sleep(10)
 
-
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     cfg = Settings.from_env()
@@ -518,7 +495,6 @@ def main() -> None:
     finally:
         state.db.close()
         LOG.info('Бот остановлен.')
-
 
 if __name__ == '__main__':
     main()
