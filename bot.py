@@ -91,7 +91,7 @@ class Settings:
         if not re.fullmatch(r'\d+:[\w-]+', tg):
             raise ValueError('Задайте действующий TELEGRAM_BOT_TOKEN в файле .env')
         if not re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', tp):
-            raise ValueError('Задайте TRAVELPAYOUTS_API_TOKEN в файле .env')
+            raise ValueError(f'TRAVELPAYOUTS_API_TOKEN: длина ключа = {len(tp)}, неверный формат')
         uid = os.environ.get('OWNER_TELEGRAM_USER_ID', '').strip()
         owner = int(uid) if uid else None
         origins = tuple(dict.fromkeys(
