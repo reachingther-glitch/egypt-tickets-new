@@ -307,7 +307,17 @@ class Telegram:
             r.raise_for_status()
             body = r.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f'Ошибка Telegram: HTTP {exc.response.status_code if exc.response is not None else "нет ответа"}') from None
+                        response = exc.response
+            reason = response.text.lower() if response is not None else ''
+            detail = next((s for s in (
+                'bot was blocked by the user',
+                "bot can't initiate conversation with a user",
+                "bot can't send messages to bots",
+                'user is deactivated',
+                'bot is not a member',
+                'bot was kicked',
+            ) if s in reason), 'причина не распознана')
+            raise RuntimeError(f'Ошибка Telegram: {detail}') from None
         if not body.get('ok'):
             raise RuntimeError(f'Telegram {method}: {str(body.get("description", "error"))[:160]}')
         return body
