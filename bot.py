@@ -307,7 +307,7 @@ class Telegram:
             r.raise_for_status()
             body = r.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f'Ошибка запроса Telegram ({type(exc).__name__})') from None
+            raise RuntimeError(f'Ошибка Telegram: HTTP {exc.response.status_code if exc.response is not None else "нет ответа"}') from None
         if not body.get('ok'):
             raise RuntimeError(f'Telegram {method}: {str(body.get("description", "error"))[:160]}')
         return body
